@@ -1,0 +1,78 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ============================================
+    // HELPER FUNCTIONS
+    // ============================================
+    
+    // Check if the user is authenticated
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    // Check if the user is accessing their own data
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    
+    // Check if the user has admin role
+    function isAdmin() {
+      return isSignedIn() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+    
+    // ============================================
+    // USERS COLLECTION
+    // ============================================
+    
+    match /users/{userId} {
+      // Users can read their own document
+      allow get: if isOwner(userId);
+      
+      // Admins can list all users (for dashboard)
+      allow list: if isAdmin();
+      
+      // Only admins can create new users
+      allow create: if isAdmin();
+      
+      // Users can update their own profile
+      // Admins can update any user
+      allow update: if isOwner(userId) || isAdmin();
+      
+      // Only admins can delete users
+      allow delete: if isAdmin();
+      
+      // ============================================
+      // TASKS SUBCOLLECTION
+      // ============================================
+      
+      match /tasks/{taskId} {
+        // Users can read their own tasks
+        // Admins can read any tasks
+        allow read: if isOwner(userId) || isAdmin();
+        
+        // Users can update their own tasks (mark complete, etc.)
+        // Admins can update any tasks
+        allow write: if isOwner(userId) || isAdmin();
+      }
+      
+      // ============================================
+      // MESSAGES SUBCOLLECTION (Chat)
+      // ============================================
+      
+      match /messages/{messageId} {
+        // Users can read their own messages
+        // Admins can read any messages
+        allow read: if isOwner(userId) || isAdmin();
+        
+        // Users can create messages in their own collection
+        // Admins can create messages in any collection
+        allow create: if isOwner(userId) || isAdmin();
+        
+        // No one can update or delete messages (immutable chat history)
+        allow update, delete: if false;
+      }
+    }
+  }
+}
